@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <title>Lomnao Shop</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      background: #0a0a0a url('https://cdn.phototourl.com/uploads/2026-01-22-63a4272b-bc3b-45de-9a0d-c354c66a9dc7.jpg') no-repeat center center fixed;
+      background-size: cover;
+      color: white;
+      text-align: center;
+      padding: 20px;
+    }
+    .box {
+      background: rgba(0,0,0,0.7);
+      padding: 20px;
+      border-radius: 15px;
+      max-width: 600px;
+      margin: auto;
+      margin-bottom: 20px;
+    }
+    input, textarea, select, button {
+      width: 90%;
+      padding: 10px;
+      margin: 6px 0;
+      border-radius: 8px;
+      border: none;
+      font-size: 16px;
+    }
+    button {
+      background: #ffcc00;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button:hover { background: #ffdd33; }
+    .product {
+      background: rgba(255,255,255,0.15);
+      padding: 12px;
+      border-radius: 12px;
+      margin: 10px 0;
+    }
+    img { max-width: 100%; border-radius: 10px; }
+    .admin {
+      border: 2px dashed #ffcc00;
+      padding: 15px;
+      margin-top: 15px;
+      border-radius: 12px;
+    }
+    .delete-btn { background: red; color: white; }
+    .edit-btn { background: #00ccff; color: black; }
+    .logo { width: 150px; margin-bottom: 10px; }
+    .credit { margin-top: 20px; font-size: 14px; color: #ddd; }
+  </style>
+</head>
+<body>
+
+<div class="box" id="loginPage">
+  <img src="https://cdn.phototourl.com/uploads/2026-01-22-63a4272b-bc3b-45de-9a0d-c354c66a9dc7.jpg" class="logo" />
+  <h2>🔐 เข้าสู่ระบบ</h2>
+  <input type="email" id="loginEmail" placeholder="อีเมล">
+  <input type="password" id="loginPass" placeholder="รหัสผ่าน">
+  <button onclick="login()">เข้าสู่ระบบ</button>
+  <p>ยังไม่มีบัญชี?</p>
+  <button onclick="showRegister()">สมัครสมาชิก</button>
+</div>
+
+<div class="box" id="registerPage" style="display:none;">
+  <h2>📝 สมัครสมาชิก</h2>
+  <input type="email" id="regEmail" placeholder="อีเมล">
+  <input type="password" id="regPass" placeholder="รหัสผ่าน (6 ตัวขึ้นไป)">
+  <input type="password" id="regPass2" placeholder="ยืนยันรหัสผ่านอีกครั้ง">
+  <button onclick="register()">สมัคร</button>
+  <button onclick="showLogin()">กลับไปหน้าเข้าสู่ระบบ</button>
+</div>
+
+<div class="box" id="shopPage" style="display:none;">
+  <h2>🛒 ร้าน Lomnao</h2>
+  <p>ยินดีต้อนรับ <span id="userDisplay"></span></p>
+
+  <select id="categoryFilter" onchange="renderProducts()">
+    <option value="all">📦 ทุกหมวดหมู่</option>
+  </select>
+
+  <div id="productList"></div>
+
+  <button onclick="logout()">🚪 ออกจากระบบ</button>
+
+  <div class="admin" id="adminPanel" style="display:none;">
+    <h3>🛠 ระบบแอดมิน (เฉพาะ Lomnao)</h3>
+    <input type="hidden" id="editIndex">
+    <input type="text" id="adminName" placeholder="ชื่อสินค้า">
+    <input type="text" id="adminPrice" placeholder="ราคา">
+    <input type="text" id="adminCategory" placeholder="หมวดหมู่">
+    <textarea id="adminDesc" placeholder="รายละเอียดสินค้า"></textarea>
+    <input type="text" id="adminImage" placeholder="ลิงก์รูปสินค้า">
+    <button onclick="saveProduct()">💾 บันทึกสินค้า</button>
+    <button onclick="clearForm()">🧹 ล้างฟอร์ม</button>
+
+    <hr>
+    <h4>📜 ประวัติการใช้งาน</h4>
+    <div id="historyBox"></div>
+    <button onclick="downloadHistory()">⬇️ บันทึกประวัติลงไฟล์</button>
+  </div>
+</div>
+
+<p class="credit">เครดิตเว็บไซต์: Lomnao</p>
+
+<script>
+const PAGE_URL = "https://www.facebook.com/share/17jUygoV1f/";
+const adminEmail = "sippkorn1601@gmail.com";
+const adminUsername = "lomnao";
+const adminPassword = "earneiei";
+
+// โหลดข้อมูล
+let users = JSON.parse(localStorage.getItem("users")) || {};
+let products = JSON.parse(localStorage.getItem("products")) || [];
+let history = JSON.parse(localStorage.getItem("history")) || [];
+let orders = JSON.parse(localStorage.getItem("orders")) || [];
+let currentUser = localStorage.getItem("currentUser");
+
+// ตั้งค่าแอดมินถ้ายังไม่มี
+if (!users[adminEmail]) {
+  users[adminEmail] = {
+    username: adminUsername,
+    password: adminPassword,
+    role: "admin"
+  };
+  localStorage.setItem("users", JSON.stringify(users));
+}
+
+// ถ้าเคยล็อกอิน ให้เข้าเลย
+if (currentUser) showShop(currentUser);
+
+function showLogin() {
+  loginPage.style.display = "block";
+  registerPage.style.display = "none";
+  shopPage.style.display = "none";
+}
+
+function showRegister() {
+  loginPage.style.display = "none";
+  registerPage.style.display = "block";
+  shopPage.style.display = "none";
+}
+
+function showShop(email) {
+  loginPage.style.display = "none";
+  registerPage.style.display = "none";
+  shopPage.style.display = "block";
+  userDisplay.innerText = users[email].username + " (" + email + ")";
+  renderCategoryFilter();
+  renderProducts();
+  adminPanel.style.display = (users[email].role === "admin") ? "block" : "none";
+  if (users[email].role === "admin") renderHistory();
+}
+
+function register() {
+  const email = regEmail.value.trim();
+  const pass = regPass.value;
+  const pass2 = regPass2.value;
+
+  if (!email || !pass || !pass2) {
+    alert("กรุณากรอกข้อมูลให้ครบ");
+    return;
+  }
+  if (pass.length < 6) {
+    alert("รหัสผ่านต้องยาวอย่างน้อย 6 ตัว");
+    return;
+  }
+  if (pass !== pass2) {
+    alert("รหัสผ่านไม่ตรงกัน");
+    return;
+  }
+  if (users[email]) {
+    alert("อีเมลนี้ถูกใช้แล้ว");
+    return;
+  }
+
+  users[email] = {
+    username: email.split("@")[0],
+    password: pass,
+    role: "user"
+  };
+
+  localStorage.setItem("users", JSON.stringify(users));
+  alert("สมัครสมาชิกสำเร็จ! กรุณาเข้าสู่ระบบ");
+  showLogin();
+}
+
+function login() {
+  const email = loginEmail.value.trim();
+  const pass = loginPass.value;
+
+  if (!users[email]) {
+    alert("ไม่มีผู้ใช้นี้ในระบบ");
+    return;
+  }
+
+  if (users[email].password !== pass) {
+    alert("รหัสผ่านไม่ถูกต้อง");
+    return;
+  }
+
+  currentUser = email;
+  localStorage.setItem("currentUser", email);
+
+  history.push({ user: email, time: new Date().toLocaleString() });
+  localStorage.setItem("history", JSON.stringify(history));
+
+  showShop(email);
+}
+
+function logout() {
+  localStorage.removeItem("currentUser");
+  currentUser = null;
+  showLogin();
+}
+
+function renderCategoryFilter() {
+  const select = document.getElementById("categoryFilter");
+  const categories = [...new Set(products.map(p => p.category))];
+  select.innerHTML = `<option value="all">📦 ทุกหมวดหมู่</option>`;
+  categories.forEach(cat => {
+    const opt = document.createElement("option");
+    opt.value = cat;
+    opt.textContent = cat;
+    select.appendChild(opt);
+  });
+}
+
+function renderProducts() {
+  const filter = document.getElementById("categoryFilter").value;
+  productList.innerHTML = "";
+  products.forEach((p, index) => {
+    if (filter !== "all" && p.category !== filter) return;
+    const div = document.createElement("div");
+    div.className = "product";
+    div.innerHTML = `
+      <h3>${p.name}</h3>
+      <img src="${p.image}">
+      <p>${p.desc}</p>
+      <p>💰 ราคา: ${p.price}</p>
+      <p>🏷 หมวดหมู่: ${p.category}</p>
+      <button onclick="contactPage(${index})">📩 ติดต่อซื้อ</button>
+      ${users[currentUser].role === "admin" ? `
+        <button class="edit-btn" onclick="editProduct(${index})">✏️ แก้ไข</button>
+        <button class="delete-btn" onclick="deleteProduct(${index})">🗑️ ลบ</button>
+      ` : ""}
+    `;
+    productList.appendChild(div);
+  });
+}
+
+function saveProduct() {
+  if (users[currentUser].role !== "admin") {
+    alert("เฉพาะแอดมินเท่านั้น");
+    return;
+  }
+
+  const name = adminName.value.trim();
+  const price = adminPrice.value.trim();
+  const category = adminCategory.value.trim();
+  const desc = adminDesc.value.trim();
+  const image = adminImage.value.trim();
+  const editIndex = document.getElementById("editIndex").value;
+
+  if (!name || !price || !category || !desc || !image) {
+    alert("กรุณากรอกข้อมูลให้ครบ");
+    return;
+  }
+
+  if (editIndex === "") {
+    products.push({ name, price, category, desc, image });
+    alert("เพิ่มสินค้าเรียบร้อย!");
+  } else {
+    products[editIndex] = { name, price, category, desc, image };
+    alert("แก้ไขสินค้าเรียบร้อย!");
+  }
+
+  localStorage.setItem("products", JSON.stringify(products));
+  clearForm();
+  renderCategoryFilter();
+  renderProducts();
+}
+
+function editProduct(index) {
+  if (users[currentUser].role !== "admin") return;
+  const p = products[index];
+  adminName.value = p.name;
+  adminPrice.value = p.price;
+  adminCategory.value = p.category;
+  adminDesc.value = p.desc;
+  adminImage.value = p.image;
+  document.getElementById("editIndex").value = index;
+}
+
+function deleteProduct(index) {
+  if (users[currentUser].role !== "admin") return;
+  if (!confirm("คุณแน่ใจหรือไม่ว่าต้องการลบสินค้านี้?")) return;
+  products.splice(index, 1);
+  localStorage.setItem("products", JSON.stringify(products));
+  renderCategoryFilter();
+  renderProducts();
+}
+
+function clearForm() {
+  adminName.value = "";
+  adminPrice.value = "";
+  adminCategory.value = "";
+  adminDesc.value = "";
+  adminImage.value = "";
+  document.getElementById("editIndex").value = "";
+}
+
+function contactPage(index) {
+  const product = products[index];
+
+  orders.push({
+    user: currentUser,
+    product: product.name,
+    time: new Date().toLocaleString()
+  });
+  localStorage.setItem("orders", JSON.stringify(orders));
+
+  const message = encodeURIComponent(
+    `สนใจสินค้า: ${product.name}\nราคา: ${product.price}\nหมวดหมู่: ${product.category}\nผู้ใช้: ${currentUser}`
+  );
+  window.open(`${PAGE_URL}?text=${message}`, "_blank");
+}
+
+function renderHistory() {
+  let html = "<b>🔐 การเข้าใช้งาน:</b><br>";
+  history.slice().reverse().forEach(h => {
+    html += `👤 ${h.user} | 🕒 ${h.time}<br>`;
+  });
+
+  html += "<br><b>🛒 การสั่งซื้อ:</b><br>";
+  orders.slice().reverse().forEach(o => {
+    html += `👤 ${o.user} | 📦 ${o.product} | 🕒 ${o.time}<br>`;
+  });
+
+  historyBox.innerHTML = html;
+}
+
+function downloadHistory() {
+  if (users[currentUser].role !== "admin") {
+    alert("เฉพาะแอดมินเท่านั้น");
+    return;
+  }
+
+  let text = "=== ประวัติการเข้าใช้งาน ===\n";
+  history.forEach(h => {
+    text += `${h.user} | ${h.time}\n`;
+  });
+
+  text += "\n=== ประวัติการสั่งซื้อ ===\n";
+  orders.forEach(o => {
+    text += `${o.user} | ${o.product} | ${o.time}\n`;
+  });
+
+  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "Lomnao_history.txt";
+  a.click();
+
+  URL.revokeObjectURL(url);
+}
+</script>
+
+</body>
+</html>
